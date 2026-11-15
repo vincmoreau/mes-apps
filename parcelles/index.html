@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Mes parcelles – carte cadastrale</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<style>
+:root{--bg:#f7f5f0;--ink:#1f2421;--muted:#6b706c;--line:#e2ded4;--bois:#2f7d4a;--pature:#c9a227;--maison:#c4513a;--sel:#ff3d7f}
+*{box-sizing:border-box}html,body{margin:0;height:100%;font:14px/1.4 system-ui,-apple-system,"Segoe UI",sans-serif;color:var(--ink);background:var(--bg)}
+#app{display:flex;height:100%}
+#side{width:380px;min-width:300px;display:flex;flex-direction:column;border-right:1px solid var(--line);background:var(--bg)}
+header{padding:16px 18px 10px;border-bottom:1px solid var(--line)}
+h1{font-size:19px;margin:0 0 8px;font-weight:650}
+.kpis{display:flex;gap:16px}.kpi b{display:block;font-size:18px}.kpi span{color:var(--muted);font-size:12px}
+.filters{display:flex;flex-wrap:wrap;gap:6px;padding:10px 18px;border-bottom:1px solid var(--line)}
+.filters button{border:1px solid var(--line);background:#fff;border-radius:99px;padding:4px 10px;font-size:12px;cursor:pointer}
+.filters button.on{background:var(--ink);color:#fff;border-color:var(--ink)}
+#list{overflow:auto;flex:1;padding:6px 10px 20px}
+.grp{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);margin:14px 8px 6px}
+.card{display:flex;gap:10px;align-items:center;padding:8px;border-radius:10px;cursor:pointer;border:1px solid transparent}
+.card:hover{background:#fff;border-color:var(--line)}.card.sel{background:#fff;border-color:var(--sel)}
+.card svg{flex:none;width:54px;height:54px;background:#fff;border:1px solid var(--line);border-radius:6px}
+.card .t{font-weight:600}.card .s{color:var(--muted);font-size:12px}
+.dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:5px;vertical-align:middle}
+#map{flex:1}
+#fiche{position:absolute;right:12px;top:12px;z-index:1000;width:300px;background:#fff;border-radius:12px;box-shadow:0 6px 24px rgba(0,0,0,.18);padding:14px 16px;display:none}
+#fiche h2{margin:0 0 2px;font-size:17px}#fiche .sub{color:var(--muted);font-size:12px;margin-bottom:10px}
+#fiche table{width:100%;border-collapse:collapse;font-size:13px}#fiche td{padding:4px 0;border-bottom:1px solid #f0ede6;vertical-align:top}
+#fiche td:first-child{color:var(--muted);width:46%}
+#fiche .x{position:absolute;right:10px;top:8px;border:0;background:none;font-size:18px;cursor:pointer;color:var(--muted)}
+#fiche a{color:#1d5fa8}
+.lbl{background:rgba(255,255,255,.85);border:0;box-shadow:none;font-weight:600;font-size:11px;padding:0 3px;border-radius:3px}
+.lbl:before{display:none}
+footer{font-size:11px;color:var(--muted);padding:8px 18px;border-top:1px solid var(--line)}
+@media (max-width:760px){#app{flex-direction:column-reverse}#side{width:100%;height:45%}#fiche{width:calc(100% - 24px)}}
+.locbtn{background:#fff;border:0;width:34px;height:34px;font-size:18px;cursor:pointer;line-height:34px}.locbtn.on{background:#1d5fa8;color:#fff}
+#locmsg{position:absolute;left:50%;transform:translateX(-50%);bottom:28px;z-index:1000;background:#1f2421;color:#fff;padding:8px 14px;border-radius:8px;font-size:13px;display:none;max-width:90%}
+</style></head><body>
+<div id="app">
+ <aside id="side">
+  <header><h1>Mes parcelles</h1>
+   <div class="kpis"><div class="kpi"><b id="k1"></b><span>parcelles</span></div><div class="kpi"><b id="k2"></b><span>superficie cadastrale</span></div></div>
+  </header>
+  <div class="filters" id="filters"></div>
+  <div id="list"></div>
+  <footer>Contours : plan parcellaire CadGIS (SPF Finances / SPW). Données : votre extrait cadastral au 15/11/2026.</footer>
+ </aside>
+ <div id="map"></div>
+</div>
+<div id="fiche"></div><div id="locmsg"></div>
+<script>
+const DATA={"type": "FeatureCollection", "features": [{"type": "Feature", "geometry": {"type": "Polygon", "coordinates": [[[5.851854, 50.377096], [5.852001, 50.376994], [5.852902, 50.377061], [5.852846, 50.377162], [5.851854, 50.377096]]]}, "properties": {"CAPAKEY": "63026A0125/00B000", "capakey": "63026A0125/00B000", "division": "TROIS-PONTS  1 DIV/FOSSE/", "divcode": "63026", "section": "A", "numero": "125B", "lieu": "Les Enclos", "nature": 2, "surface": 682, "annee": "", "numPolice": "", "lignes": 1, "aire_plan": 813}}, {"type": "Feature", "geometry": {"type": "Polygon", "coordinates": [[[5.85311, 50.376774], [5.853287, 50.376792], [5.853238, 50.376904], [5.853148, 50.377111], [5.853194, 50.377117], [5.853155, 50.377287], [5.853155, 50.377287], [5.853147, 50.37732], [5.853128, 50.377387], [5.853035, 50.377368], [5.85305, 50.377322], [5.853064, 50.377285], [5.853099, 50.377178], [5.852985, 50.377159], [5.853031, 50.376944], [5.852977, 50.376931], [5.852348, 50.376786], [5.852557, 50.376674], [5.85311, 50.376774]]]}, "properties": {"CAPAKEY": "63026A0165/00A000", "capakey": "63026A0165/00A000", "division": "TROIS-PONTS  1 DIV/FOSSE/", "divcode": "63026", "section": "A", "numero": "165A", "lieu": "Pre Dessous Le Bois", "nature": 2, "surface": 1650, "annee": "", "numPolice": "", "lignes": 1, "aire_plan": 1537}}, {"type": "Feature", "geometry": {"type": "Polygon", "coordinates": [[[5.864857, 50.361843], [5.864548, 50.361424], [5.864376, 50.361016], [5.864117, 50.360593], [5.864038, 50.360523], [5.864001, 50.360375], [5.863456, 50.359206], [5.863414, 50.35878], [5.863427, 50.358577], [5.864521, 50.358441], [5.864517, 50.358848], [5.864578, 50.359326], [5.864756, 50.359897], [5.864895, 50.36018], [5.865543, 50.361437], [5.864875, 50.361832], [5.864857, 50.361843]]]}, "properties": {"CAPAKEY": "63026B1579/00A000", "capakey": "63026B1579/00A000", "division": "TROIS-PONTS  1 DIV/FOSSE/", "divcode": "63026", "section": "B", "numero": "1579A", "lieu": "Hez Du Croha", "nature": 9, "surface": 23700, "annee": "", "numPolice": "", "lignes": 1, "aire_plan": 25224}}, {"type": "Feature", "geometry": {"type": "Polygon", "coordinates": [[[5.865734, 50.361245], [5.865658, 50.361291], [5.865625, 50.36131], [5.865387, 50.360784], [5.865281, 50.360617], [5.865081, 50.36022], [5.864876, 50.359812], [5.864727, 50.359408], [5.864681, 50.359201], [5.864657, 50.359046], [5.864645, 50.358842], [5.864639, 50.358382], [5.865383, 50.358293], [5.865518, 50.358723], [5.865625, 50.358975], [5.865666, 50.359073], [5.86577, 50.359215], [5.866018, 50.359554], [5.866102, 50.359669], [5.866101, 50.359681], [5.866264, 50.360092], [5.86637, 50.360155], [5.866686, 50.360437], [5.866875, 50.360569], [5.865734, 50.361245]]]}, "properties": {"CAPAKEY": "63026B1579/00B000", "capakey": "63026B1579/00B000", "division": "TROIS-PONTS  1 DIV/FOSSE/", "divcode": "63026", "section": "B", "numero": "1579B", "lieu": "Hez Du Croha", "nature": 9, "surface": 25700, "annee": "", "numPolice": "", "lignes": 1, "aire_plan": 24861}}, {"type": "Feature", "geometry": {"type": "Polygon", "coordinates": [[[5.866077, 50.35916], [5.866126, 50.359384], [5.866113, 50.359537], [5.866018, 50.359554], [5.86577, 50.359215], [5.866077, 50.35916]]]}, "properties": {"CAPAKEY": "63026B1581/00K000", "capakey": "63026B1581/00K000", "division": "TROIS-PONTS  1 DIV/FOSSE/", "divcode": "63026", "section": "B", "numero": "1581K", "lieu": "Le Weryhay", "nature": 9, "surface": 680, "annee": "", "numPolice": "", "lignes": 1, "aire_plan": 650}}, {"type": "Feature", "geometry": {"type": "Polygon", "coordinates": [[[5.865625, 50.358975], [5.865518, 50.358723], [5.865799, 50.358669], [5.865799, 50.358766], [5.865824, 50.358813], [5.865929, 50.358918], [5.865625, 50.358975]]]}, "properties": {"CAPAKEY": "63026B1581/00M000", "capakey": "63026B1581/00M000", "division": "TROIS-PONTS  1 DIV/FOSSE/", "divcode": "63026", "section": "B", "numero": "1581M", "lieu": "Le Weryhay", "nature": 9, "surface": 640, "annee": "", "numPolice": "", "lignes": 1, "aire_plan": 572}}, {"type": "Feature", "geometry": {"type": "Polygon", "coordinates": [[[5.865799, 50.358669], [5.865518, 50.358723], [5.865383, 50.358293], [5.865366, 50.358148], [5.865975, 50.358044], [5.865926, 50.358215], [5.865801, 50.358382], [5.865799, 50.358669]]]}, "properties": {"CAPAKEY": "63026B1581/00N000", "capakey": "63026B1581/00N000", "division": "TROIS-PONTS  1 DIV/FOSSE/", "divcode": "63026", "section": "B", "numero": "1581N", "lieu": "Le Weryhay", "nature": 9, "surface": 1940, "annee": "", "numPolice": "", "lignes": 1, "aire_plan": 2009}}, {"type": "Feature", "geometry": {"type": "Polygon", "coordinates": [[[5.866018, 50.359554], [5.866113, 50.359537], [5.866102, 50.359669], [5.866018, 50.359554]]]}, "properties": {"CAPAKEY": "63026B1581/00V000", "capakey": "63026B1581/00V000", "division": "TROIS-PONTS  1 DIV/FOSSE/", "divcode": "63026", "section": "B", "numero": "1581V", "lieu": "Le Weryhay", "nature": 9, "surface": 60, "annee": "", "numPolice": "", "lignes": 1, "aire_plan": 49}}, {"type": "Feature", "geometry": {"type": "Polygon", "coordinates": [[[5.865803, 50.357575], [5.865811, 50.357588], [5.865956, 50.357691], [5.865984, 50.357855], [5.865975, 50.358044], [5.865366, 50.358148], [5.865319, 50.357757], [5.865302, 50.357608], [5.865803, 50.357575]]]}, "properties": {"CAPAKEY": "63026B1581/00W000", "capakey": "63026B1581/00W000", "division": "TROIS-PONTS  1 DIV/FOSSE/", "divcode": "63026", "section": "B", "numero": "1581W", "lieu": "Le Weryhay", "nature": 9, "surface": 2590, "annee": "", "numPolice": "", "lignes": 1, "aire_plan": 2506}}, {"type": "Feature", "geometry": {"type": "Polygon", "coordinates": [[[5.865874, 50.357568], [5.865998, 50.357564], [5.866082, 50.357629], [5.866198, 50.357749], [5.86618, 50.357872], [5.866218, 50.357947], [5.866218, 50.358001], [5.866037, 50.358034], [5.866043, 50.357882], [5.866019, 50.357704], [5.865874, 50.357568]]]}, "properties": {"CAPAKEY": "63026B1582/00C000", "capakey": "63026B1582/00C000", "division": "TROIS-PONTS  1 DIV/FOSSE/", "divcode": "63026", "section": "B", "numero": "1582C", "lieu": "Le Weryhay", "nature": 9, "surface": 500, "annee": "", "numPolice": "", "lignes": 1, "aire_plan": 549}}, {"type": "Feature", "geometry": {"type": "Polygon", "coordinates": [[[5.866486, 50.358544], [5.865874, 50.358655], [5.865848, 50.358433], [5.865975, 50.358227], [5.866037, 50.358034], [5.866218, 50.358001], [5.866258, 50.358104], [5.8665, 50.358267], [5.866512, 50.35834], [5.866486, 50.358544]]]}, "properties": {"CAPAKEY": "63026B1582/00D000", "capakey": "63026B1582/00D000", "division": "TROIS-PONTS  1 DIV/FOSSE/", "divcode": "63026", "section": "B", "numero": "1582D", "lieu": "Le Weryhay", "nature": 9, "surface": 2000, "annee": "", "numPolice": "", "lignes": 2, "aire_plan": 2283}}, {"type": "Feature", "geometry": {"type": "Polygon", "coordinates": [[[5.866439, 50.359094], [5.866388, 50.359203], [5.866466, 50.359325], [5.866679, 50.359437], [5.866182, 50.359525], [5.866192, 50.359427], [5.866187, 50.359321], [5.866136, 50.359149], [5.866439, 50.359094]]]}, "properties": {"CAPAKEY": "63026B1582/00G000", "capakey": "63026B1582/00G000", "division": "TROIS-PONTS  1 DIV/FOSSE/", "divcode": "63026", "section": "B", "numero": "1582G", "lieu": "Le Weryhay", "nature": 9, "surface": 800, "annee": "", "numPolice": "", "lignes": 1, "aire_plan": 926}}, {"type": "Feature", "geometry": {"type": "Polygon", "coordinates": [[[5.866486, 50.358544], [5.866524, 50.35866], [5.866546, 50.358807], [5.865989, 50.358906], [5.865892, 50.358807], [5.865874, 50.358655], [5.866486, 50.358544]]]}, "properties": {"CAPAKEY": "63026B1582/00R000", "capakey": "63026B1582/00R000", "division": "TROIS-PONTS  1 DIV/FOSSE/", "divcode": "63026", "section": "B", "numero": "1582R", "lieu": "Le Werymay", "nature": 9, "surface": 1050, "annee": "", "numPolice": "", "lignes": 1, "aire_plan": 1323}}, {"type": "Feature", "geometry": {"type": "Polygon", "coordinates": [[[5.787306, 50.503658], [5.787331, 50.503623], [5.787432, 50.503457], [5.787492, 50.503468], [5.787625, 50.503504], [5.787576, 50.503578], [5.787603, 50.503586], [5.787595, 50.503599], [5.78756, 50.503662], [5.787558, 50.503666], [5.787543, 50.503697], [5.787505, 50.503689], [5.787498, 50.503702], [5.787483, 50.503699], [5.787357, 50.50367], [5.787306, 50.503658]]]}, "properties": {"CAPAKEY": "63044A0423/00D000", "capakey": "63044A0423/00D000", "division": "THEUX  3 DIV/LA REID/", "divcode": "63044", "section": "A", "numero": "423D", "lieu": "Becco Village", "nature": 200, "surface": 310, "annee": "avant 1850", "numPolice": "651", "lignes": 1, "aire_plan": 379}}, {"type": "Feature", "geometry": {"type": "Polygon", "coordinates": [[[5.951327, 50.424128], [5.952257, 50.42393], [5.952287, 50.423997], [5.951388, 50.424176], [5.951364, 50.424157], [5.951327, 50.424128]]]}, "properties": {"CAPAKEY": "63073C0363/00_000", "capakey": "63073C0363/00_000", "division": "STAVELOT  1 DIV/STAVELOT/", "divcode": "63073", "section": "C", "numero": "363", "lieu": "Forgeron De Jougoud", "nature": 9, "surface": 468, "annee": "", "numPolice": "", "lignes": 1, "aire_plan": 483}}, {"type": "Feature", "geometry": {"type": "Polygon", "coordinates": [[[5.951327, 50.424128], [5.951177, 50.424012], [5.951051, 50.424049], [5.950879, 50.42375], [5.952042, 50.423458], [5.952257, 50.42393], [5.951327, 50.424128]]]}, "properties": {"CAPAKEY": "63073C0364/00A000", "capakey": "63073C0364/00A000", "division": "STAVELOT  1 DIV/STAVELOT/", "divcode": "63073", "section": "C", "numero": "364A", "lieu": "Forgeron De Jougoud", "nature": 9, "surface": 4280, "annee": "", "numPolice": "", "lignes": 1, "aire_plan": 4345}}, {"type": "Feature", "geometry": {"type": "Polygon", "coordinates": [[[5.951327, 50.424128], [5.951364, 50.424157], [5.951226, 50.424199], [5.951051, 50.424049], [5.951177, 50.424012], [5.951327, 50.424128]]]}, "properties": {"CAPAKEY": "63073C0366/00_000", "capakey": "63073C0366/00_000", "division": "STAVELOT  1 DIV/STAVELOT/", "divcode": "63073", "section": "C", "numero": "366", "lieu": "Thier De Wikelet", "nature": 9, "surface": 194, "annee": "", "numPolice": "", "lignes": 1, "aire_plan": 210}}, {"type": "Feature", "geometry": {"type": "Polygon", "coordinates": [[[5.952863, 50.423818], [5.952337, 50.424107], [5.952287, 50.423997], [5.952257, 50.42393], [5.952042, 50.423458], [5.950879, 50.42375], [5.950836, 50.423675], [5.950851, 50.423595], [5.950788, 50.423397], [5.950783, 50.423311], [5.950838, 50.423102], [5.950867, 50.42289], [5.951884, 50.422749], [5.951976, 50.422896], [5.952196, 50.423095], [5.952303, 50.423213], [5.952427, 50.423375], [5.952645, 50.423549], [5.952863, 50.423818]]]}, "properties": {"CAPAKEY": "63073C0370/00C000", "capakey": "63073C0370/00C000", "division": "STAVELOT  1 DIV/STAVELOT/", "divcode": "63073", "section": "C", "numero": "370C", "lieu": "Warchihay", "nature": 9, "surface": 10910, "annee": "", "numPolice": "", "lignes": 1, "aire_plan": 10900}}, {"type": "Feature", "geometry": {"type": "Polygon", "coordinates": [[[5.95079, 50.422898], [5.950798, 50.422979], [5.950734, 50.42323], [5.950726, 50.423352], [5.950737, 50.423553], [5.950659, 50.423495], [5.950548, 50.423381], [5.950279, 50.422968], [5.95079, 50.422898]]]}, "properties": {"CAPAKEY": "63073C0375/00B000", "capakey": "63073C0375/00B000", "division": "STAVELOT  1 DIV/STAVELOT/", "divcode": "63073", "section": "C", "numero": "375B", "lieu": "Harquay", "nature": 9, "surface": 1380, "annee": "", "numPolice": "", "lignes": 1, "aire_plan": 1383}}, {"type": "Feature", "geometry": {"type": "Polygon", "coordinates": [[[5.950781, 50.422806], [5.95079, 50.422898], [5.950279, 50.422968], [5.950218, 50.422874], [5.950781, 50.422806]]]}, "properties": {"CAPAKEY": "63073C0380/00F000", "capakey": "63073C0380/00F000", "division": "STAVELOT  1 DIV/STAVELOT/", "divcode": "63073", "section": "C", "numero": "380F", "lieu": "Warniheid", "nature": 9, "surface": 400, "annee": "", "numPolice": "", "lignes": 1, "aire_plan": 413}}, {"type": "Feature", "geometry": {"type": "Polygon", "coordinates": [[[5.951837, 50.422675], [5.951884, 50.422749], [5.950867, 50.42289], [5.950856, 50.422795], [5.951837, 50.422675]]]}, "properties": {"CAPAKEY": "63073C0380/00G000", "capakey": "63073C0380/00G000", "division": "STAVELOT  1 DIV/STAVELOT/", "divcode": "63073", "section": "C", "numero": "380G", "lieu": "Warniheid", "nature": 9, "surface": 635, "annee": "", "numPolice": "", "lignes": 1, "aire_plan": 696}}, {"type": "Feature", "geometry": {"type": "Polygon", "coordinates": [[[5.883702, 50.344375], [5.883557, 50.344225], [5.883467, 50.34409], [5.883902, 50.343796], [5.884544, 50.343365], [5.885048, 50.343021], [5.885559, 50.342669], [5.885861, 50.342891], [5.885997, 50.34299], [5.884534, 50.343876], [5.883702, 50.344375]]]}, "properties": {"CAPAKEY": "63082D0002/00M003", "capakey": "63082D0002/00M003", "division": "TROIS-PONTS  2 DIV/WANNE/", "divcode": "63082", "section": "D", "numero": "2M3", "lieu": "Bois L Enfant", "nature": 9, "surface": 9070, "annee": "", "numPolice": "", "lignes": 1, "aire_plan": 8985}}, {"type": "Feature", "geometry": {"type": "Polygon", "coordinates": [[[5.884544, 50.343037], [5.884336, 50.343202], [5.883784, 50.342761], [5.883273, 50.342357], [5.88265, 50.34183], [5.882789, 50.341749], [5.882892, 50.3417], [5.882993, 50.341654], [5.883548, 50.342175], [5.884107, 50.342654], [5.884544, 50.343037]]]}, "properties": {"CAPAKEY": "63082D0003/00P002", "capakey": "63082D0003/00P002", "division": "TROIS-PONTS  2 DIV/WANNE/", "divcode": "63082", "section": "D", "numero": "3P2", "lieu": "Bois L Enfant", "nature": 9, "surface": 5025, "annee": "", "numPolice": "", "lignes": 1, "aire_plan": 5181}}, {"type": "Feature", "geometry": {"type": "Polygon", "coordinates": [[[5.88265, 50.34183], [5.882491, 50.341919], [5.882264, 50.342044], [5.881016, 50.341148], [5.881161, 50.341061], [5.881345, 50.340991], [5.881983, 50.341471], [5.882207, 50.341636], [5.88265, 50.34183]]]}, "properties": {"CAPAKEY": "63082D0003/00W000", "capakey": "63082D0003/00W000", "division": "TROIS-PONTS  2 DIV/WANNE/", "divcode": "63082", "section": "D", "numero": "3W", "lieu": "Bois L Enfant", "nature": 9, "surface": 3980, "annee": "", "numPolice": "", "lignes": 1, "aire_plan": 3872}}]};
+const NAT={2:{l:"Pâture",c:"var(--pature)",h:"#c9a227"},9:{l:"Bois",c:"var(--bois)",h:"#2f7d4a"},200:{l:"Maison",c:"var(--maison)",h:"#c4513a"}};
+const nat=n=>NAT[n]||{l:"Nature "+n,h:"#777"};
+const fmt=n=>n.toLocaleString('fr-BE');
+const surf=m=>{const ha=Math.floor(m/10000),a=Math.floor(m%10000/100),ca=m%100;return (ha?ha+' ha ':'')+(a?a+' a ':'')+ca+' ca'};
+const ha=m=>(m/10000).toLocaleString('fr-BE',{maximumFractionDigits:2})+' ha';
+const zone=p=>{const d=p.division;const m=d.match(/^(.*?)\s+\d+\s+DIV\/(.*?)\//);return m?(t(m[1])+' – '+t(m[2])):d};
+function t(s){return s.toLowerCase().replace(/(^|[\s-])\S/g,c=>c.toUpperCase())}
+const F=DATA.features;
+document.getElementById('k1').textContent=F.length;
+document.getElementById('k2').textContent=ha(F.reduce((s,f)=>s+f.properties.surface,0));
+
+
+const map=L.map('map',{zoomControl:true});
+const ortho=L.tileLayer.wms('https://geoservices.wallonie.be/arcgis/services/IMAGERIE/ORTHO_LAST/MapServer/WMSServer',{layers:'0',format:'image/jpeg',maxZoom:21,attribution:'Orthophoto © SPW'});
+const topo=L.tileLayer('https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png',{subdomains:'abc',maxNativeZoom:17,maxZoom:21,attribution:'© OpenTopoMap (CC-BY-SA), © OpenStreetMap'});
+const ign=L.tileLayer('https://cartoweb.wmts.ngi.be/1.0.0/topo/default/3857/{z}/{y}/{x}.png',{maxNativeZoom:17,maxZoom:21,attribution:'Carte topo © IGN Belgique'});
+const cad=L.tileLayer.wms('https://geoservices.wallonie.be/arcgis/services/PLAN_REGLEMENT/CADMAP_PARCELLES/MapServer/WMSServer',{layers:'0',format:'image/png',transparent:true,maxZoom:21,attribution:'Cadastre © SPF Finances'});
+ortho.addTo(map);cad.addTo(map);
+L.control.layers({'Photo aérienne (Wallonie)':ortho,'Carte topographique (OpenTopoMap)':topo,'Carte topographique (IGN Belgique)':ign},{'Parcelles voisines (cadastre)':cad},{collapsed:false,position:'bottomright'}).addTo(map);
+L.control.scale({imperial:false}).addTo(map);
+
+const style=f=>({color:'#fff',weight:2,fillColor:nat(f.properties.nature).h,fillOpacity:.45});
+let sel=null;const layers={};
+const gj=L.geoJSON(DATA,{style,onEachFeature:(f,l)=>{layers[f.properties.capakey]=l;
+  l.bindTooltip(f.properties.numero,{permanent:true,direction:'center',className:'lbl'});
+  l.on('click',()=>select(f.properties.capakey,false));}}).addTo(map);
+map.fitBounds(gj.getBounds(),{padding:[30,30]});
+function labels(){const z=map.getZoom();gj.eachLayer(l=>{const e=l.getTooltip().getElement();if(e)e.style.display=z>=16?'':'none'})}
+map.on('zoomend',labels);labels();
+
+function thumb(f){const c=f.geometry.coordinates[0];const k=Math.cos(c[0][1]*Math.PI/180);
+ const xs=c.map(p=>p[0]*k),ys=c.map(p=>p[1]);const x0=Math.min(...xs),x1=Math.max(...xs),y0=Math.min(...ys),y1=Math.max(...ys);
+ const s=44/Math.max(x1-x0,y1-y0);const ox=(54-(x1-x0)*s)/2,oy=(54-(y1-y0)*s)/2;
+ const pts=c.map((p,i)=>((xs[i]-x0)*s+ox).toFixed(1)+','+((y1-ys[i])*s+oy).toFixed(1)).join(' ');
+ return `<svg viewBox="0 0 54 54"><polygon points="${pts}" fill="${nat(f.properties.nature).h}" fill-opacity=".55" stroke="${nat(f.properties.nature).h}" stroke-width="1.2"/></svg>`}
+
+const zones=[...new Set(F.map(f=>zone(f.properties)))];let cur='Toutes';
+function filters(){document.getElementById('filters').innerHTML=['Toutes',...zones].map(z=>`<button class="${z===cur?'on':''}" data-z="${z}">${z}${z==='Toutes'?'':' ('+F.filter(f=>zone(f.properties)===z).length+')'}</button>`).join('');
+ document.querySelectorAll('#filters button').forEach(b=>b.onclick=()=>{cur=b.dataset.z;filters();list();
+   const fs=cur==='Toutes'?F:F.filter(f=>zone(f.properties)===cur);map.fitBounds(L.geoJSON({type:'FeatureCollection',features:fs}).getBounds(),{padding:[40,40]})})}
+function list(){let h='';for(const z of zones){if(cur!=='Toutes'&&z!==cur)continue;h+=`<div class="grp">${z}</div>`;
+  for(const f of F.filter(f=>zone(f.properties)===z)){const p=f.properties;
+   h+=`<div class="card" data-k="${p.capakey}">${thumb(f)}<div><div class="t">Section ${p.section} n° ${p.numero} · ${p.lieu}</div>
+   <div class="s"><span class="dot" style="background:${nat(p.nature).h}"></span>${nat(p.nature).l} · ${fmt(p.surface)} m²</div></div></div>`}}
+ document.getElementById('list').innerHTML=h;
+ document.querySelectorAll('.card').forEach(c=>c.onclick=()=>select(c.dataset.k,true));
+ if(sel)mark()}
+function mark(){document.querySelectorAll('.card').forEach(c=>c.classList.toggle('sel',c.dataset.k===sel))}
+function select(k,zoom){if(sel)layers[sel].setStyle(style(layers[sel].feature));sel=k;const l=layers[k],p=l.feature.properties;
+ l.setStyle({color:'#ff3d7f',weight:4,fillOpacity:.25});l.bringToFront();
+ if(zoom)map.fitBounds(l.getBounds(),{padding:[80,80],maxZoom:18});mark();
+ const card=document.querySelector(`.card[data-k="${CSS.escape(k)}"]`);if(card&&!zoom)card.scrollIntoView({block:'nearest'});
+ const ctr=l.getBounds().getCenter();
+ document.getElementById('fiche').style.display='block';
+ document.getElementById('fiche').innerHTML=`<button class="x" onclick="closeF()">×</button>
+ <h2>${p.lieu}</h2><div class="sub">${zone(p)} · section ${p.section} n° ${p.numero}</div>
+ <table>
+ <tr><td>Identifiant (capakey)</td><td>${p.capakey}</td></tr>
+ <tr><td>Nature</td><td><span class="dot" style="background:${nat(p.nature).h}"></span>${nat(p.nature).l} (code ${p.nature})</td></tr>
+ <tr><td>Superficie cadastrale</td><td>${fmt(p.surface)} m²<br><span style="color:var(--muted)">${surf(p.surface)}</span></td></tr>
+ <tr><td>Superficie mesurée sur le plan</td><td>≈ ${fmt(p.aire_plan)} m²</td></tr>
+ ${p.annee?`<tr><td>Construction</td><td>${p.annee}</td></tr>`:''}
+ ${p.numPolice?`<tr><td>N° de police</td><td>${p.numPolice}</td></tr>`:''}
+ ${p.lignes>1?`<tr><td>Lignes cadastrales</td><td>${p.lignes}</td></tr>`:''}
+ <tr><td>Coordonnées</td><td>${ctr.lat.toFixed(5)}, ${ctr.lng.toFixed(5)}</td></tr>
+ </table>
+ <p style="margin:10px 0 0;font-size:13px"><a href="https://www.google.com/maps/search/?api=1&query=${ctr.lat.toFixed(6)},${ctr.lng.toFixed(6)}" target="_blank" rel="noopener">Ouvrir dans Google Maps ↗</a></p>`}
+function closeF(){document.getElementById('fiche').style.display='none';if(sel){layers[sel].setStyle(style(layers[sel].feature));sel=null;mark()}}
+filters();list();
+
+// --- Ma position ---
+let watching=false,meDot=null,meCirc=null,firstFix=false;
+function msg(t,ms){const m=document.getElementById('locmsg');m.textContent=t;m.style.display='block';clearTimeout(msg.t);if(ms)msg.t=setTimeout(()=>m.style.display='none',ms)}
+function inside(ll){return F.find(f=>layers[f.properties.capakey].getBounds().contains(ll)&&pip([ll.lng,ll.lat],f.geometry.coordinates[0]))}
+function pip(p,c){let r=false;for(let i=0,j=c.length-1;i<c.length;j=i++){const [xi,yi]=c[i],[xj,yj]=c[j];if(((yi>p[1])!=(yj>p[1]))&&(p[0]<(xj-xi)*(p[1]-yi)/(yj-yi)+xi))r=!r}return r}
+const LocCtl=L.Control.extend({options:{position:'topleft'},onAdd(){const d=L.DomUtil.create('div','leaflet-bar');const b=L.DomUtil.create('button','locbtn',d);b.title='Ma position';b.innerHTML='&#9678;';
+ L.DomEvent.disableClickPropagation(d);b.onclick=()=>{if(watching){map.stopLocate();watching=false;b.classList.remove('on');msg('Suivi de position arrêté',2000);return}
+  watching=true;firstFix=true;b.classList.add('on');msg('Recherche de votre position…');map.locate({watch:true,enableHighAccuracy:true,setView:false,maximumAge:5000})};return d}});
+new LocCtl().addTo(map);
+map.on('locationfound',e=>{if(!meDot){meCirc=L.circle(e.latlng,{radius:e.accuracy,color:'#1d5fa8',weight:1,fillOpacity:.12}).addTo(map);
+  meDot=L.circleMarker(e.latlng,{radius:8,color:'#fff',weight:3,fillColor:'#1d5fa8',fillOpacity:1}).addTo(map)}
+ else{meDot.setLatLng(e.latlng);meCirc.setLatLng(e.latlng).setRadius(e.accuracy)}
+ meDot.bringToFront();
+ if(firstFix){map.setView(e.latlng,Math.max(map.getZoom(),17));firstFix=false}
+ const f=inside(e.latlng);
+ msg(f?`Vous êtes sur votre parcelle ${f.properties.section} ${f.properties.numero} – ${f.properties.lieu} (précision ±${Math.round(e.accuracy)} m)`:`Position trouvée (précision ±${Math.round(e.accuracy)} m) – hors de vos parcelles`);});
+map.on('locationerror',e=>{watching=false;document.querySelector('.locbtn').classList.remove('on');
+ msg(e.code===1?'Accès à la position refusé : autorisez la localisation pour cette page dans votre navigateur.':'Position indisponible ('+e.message+')',6000)});
+</script></body></html>
